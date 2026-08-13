@@ -18,11 +18,15 @@ class SariSariPOSApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => AppProvider()..init(),
-      child: MaterialApp.router(
-        title: 'Sari-Sari POS',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.theme,
-        routerConfig: appRouter,
+      child: Consumer<AppProvider>(
+        builder: (context, provider, _) => MaterialApp.router(
+          title: 'Sari-Sari POS',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.theme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: provider.darkMode ? ThemeMode.dark : ThemeMode.light,
+          routerConfig: appRouter,
+        ),
       ),
     );
   }

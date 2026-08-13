@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
@@ -50,8 +49,20 @@ class _CashCountScreenState extends State<CashCountScreen> {
 
   String _todayLabel() {
     final now = DateTime.now();
-    const months = ['Jan','Feb','Mar','Apr','May','Jun',
-                    'Jul','Aug','Sep','Oct','Nov','Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
     return '${months[now.month - 1]} ${now.day}, ${now.year}';
   }
 
@@ -102,103 +113,156 @@ class _CashCountScreenState extends State<CashCountScreen> {
                 SafeArea(
                   bottom: false,
                   child: const Text('Cash Drawer Reconciliation',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                 ),
                 const SizedBox(height: 4),
                 const Text("Count today's cash before closing up.",
-                    style: TextStyle(color: AppTheme.mutedForeground, fontSize: 13)),
+                    style: TextStyle(
+                        color: AppTheme.mutedForeground, fontSize: 13)),
                 const SizedBox(height: 16),
                 if (_loading)
-                  const Center(child: Padding(
-                      padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
+                  const Center(
+                      child: Padding(
+                          padding: EdgeInsets.all(32),
+                          child: CircularProgressIndicator()))
                 else ...[
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                        color: const Color(0xFFF5F3FF), borderRadius: BorderRadius.circular(16)),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Expected Cash', style: TextStyle(
-                          color: Color(0xFF4C1D95), fontSize: 13, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 4),
-                      Text('₱${_expected.toStringAsFixed(2)}', style: const TextStyle(
-                          fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFF4C1D95))),
-                      const SizedBox(height: 2),
-                      const Text("Based on today's cash sales and GCash/e-load activity",
-                          style: TextStyle(color: Color(0xFF7C3AED), fontSize: 11)),
-                    ]),
+                        color: const Color(0xFFF5F3FF),
+                        borderRadius: BorderRadius.circular(16)),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Expected Cash',
+                              style: TextStyle(
+                                  color: Color(0xFF4C1D95),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          Text('₱${_expected.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF4C1D95))),
+                          const SizedBox(height: 2),
+                          const Text(
+                              "Based on today's cash sales and GCash/e-load activity",
+                              style: TextStyle(
+                                  color: Color(0xFF7C3AED), fontSize: 11)),
+                        ]),
                   ),
                   const SizedBox(height: 12),
                   Container(
-                    width: double.infinity, padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-                        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                            blurRadius: 8, offset: const Offset(0, 2))]),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Actual Cash Counted', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                      const SizedBox(height: 8),
-                      TextField(controller: _actualCtrl, onChanged: (_) => setState(() {}),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(hintText: '0.00', prefixText: '₱ ')),
-                      const SizedBox(height: 12),
-                      const Text('Notes (optional)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                      const SizedBox(height: 8),
-                      TextField(controller: _notesCtrl,
-                          decoration: const InputDecoration(hintText: 'e.g., ₱20 missing, will check tomorrow')),
-                      if (diff != null) ...[
-                        const SizedBox(height: 14),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                              color: diff == 0
-                                  ? const Color(0xFFF0FDF4)
-                                  : diff > 0 ? const Color(0xFFEFF6FF) : const Color(0xFFFEF2F2),
-                              borderRadius: BorderRadius.circular(12)),
-                          child: Text(
-                              diff == 0 ? 'Balanced ✓'
-                                  : diff > 0 ? 'Over by ₱${diff.toStringAsFixed(2)}'
-                                            : 'Short by ₱${(-diff).toStringAsFixed(2)}',
-                              style: TextStyle(fontWeight: FontWeight.w600,
-                                  color: diff == 0 ? Colors.green
-                                      : diff > 0 ? Colors.blue : AppTheme.destructive)),
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      ElevatedButton.icon(
-                        onPressed: _submit,
-                        icon: const Icon(Icons.check_circle_outline),
-                        label: const Text('Record Count'),
-                      ),
-                    ]),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                        color: AppTheme.cardColor(context),
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: AppTheme.cardShadow(context)),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Actual Cash Counted',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 14)),
+                          const SizedBox(height: 8),
+                          TextField(
+                              controller: _actualCtrl,
+                              onChanged: (_) => setState(() {}),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: const InputDecoration(
+                                  hintText: '0.00', prefixText: '₱ ')),
+                          const SizedBox(height: 12),
+                          const Text('Notes (optional)',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 14)),
+                          const SizedBox(height: 8),
+                          TextField(
+                              controller: _notesCtrl,
+                              decoration: const InputDecoration(
+                                  hintText:
+                                      'e.g., ₱20 missing, will check tomorrow')),
+                          if (diff != null) ...[
+                            const SizedBox(height: 14),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                  color: diff == 0
+                                      ? const Color(0xFFF0FDF4)
+                                      : diff > 0
+                                          ? const Color(0xFFEFF6FF)
+                                          : const Color(0xFFFEF2F2),
+                                  borderRadius: BorderRadius.circular(12)),
+                              child: Text(
+                                  diff == 0
+                                      ? 'Balanced ✓'
+                                      : diff > 0
+                                          ? 'Over by ₱${diff.toStringAsFixed(2)}'
+                                          : 'Short by ₱${(-diff).toStringAsFixed(2)}',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: diff == 0
+                                          ? Colors.green
+                                          : diff > 0
+                                              ? Colors.blue
+                                              : AppTheme.destructive)),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          ElevatedButton.icon(
+                            onPressed: _submit,
+                            icon: const Icon(Icons.check_circle_outline),
+                            label: const Text('Record Count'),
+                          ),
+                        ]),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Recent Counts', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const Text('Recent Counts',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
                   if (_history.isEmpty)
                     const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(child: Text('No counts recorded yet.',
-                            style: TextStyle(color: AppTheme.mutedForeground))))
+                        child: Center(
+                            child: Text('No counts recorded yet.',
+                                style: TextStyle(
+                                    color: AppTheme.mutedForeground))))
                   else
                     ..._history.take(10).map((h) => Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                                blurRadius: 4, offset: const Offset(0, 1))]),
-                        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                          Text(h.date, style: const TextStyle(fontSize: 13)),
-                          Text(
-                              h.difference == 0 ? 'Balanced'
-                                  : h.difference > 0 ? '+₱${h.difference.toStringAsFixed(2)}'
-                                                     : '-₱${(-h.difference).toStringAsFixed(2)}',
-                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13,
-                                  color: h.difference == 0 ? Colors.green
-                                      : h.difference > 0 ? Colors.blue : AppTheme.destructive)),
-                        ]),
-                      )),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                              color: AppTheme.cardColor(context),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: AppTheme.cardShadow(context)),
+                          child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(h.date,
+                                    style: const TextStyle(fontSize: 13)),
+                                Text(
+                                    h.difference == 0
+                                        ? 'Balanced'
+                                        : h.difference > 0
+                                            ? '+₱${h.difference.toStringAsFixed(2)}'
+                                            : '-₱${(-h.difference).toStringAsFixed(2)}',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: h.difference == 0
+                                            ? Colors.green
+                                            : h.difference > 0
+                                                ? Colors.blue
+                                                : AppTheme.destructive)),
+                              ]),
+                        )),
                 ],
               ],
             ),

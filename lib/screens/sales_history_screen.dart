@@ -112,9 +112,8 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: Colors.white, borderRadius: BorderRadius.circular(16),
-                                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                                    blurRadius: 6, offset: const Offset(0, 2))]),
+                                color: AppTheme.cardColor(context), borderRadius: BorderRadius.circular(16),
+                                boxShadow: AppTheme.cardShadow(context)),
                               child: Column(children: [
                                 Row(children: [
                                   Container(

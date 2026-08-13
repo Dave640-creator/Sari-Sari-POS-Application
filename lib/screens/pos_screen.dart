@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/product_avatar.dart';
 import '../theme.dart';
 
 class POSScreen extends StatefulWidget {
@@ -40,66 +41,6 @@ class _POSScreenState extends State<POSScreen> {
         final matchCat = _selectedCategory == 'All' || p.category == _selectedCategory;
         return matchSearch && matchCat;
       }).toList();
-
-  void _handleProductTap(Product product) {
-    if (product.isTingi) {
-      _showTingiChooser(product);
-    } else {
-      _addToCart(product);
-    }
-  }
-
-  void _showTingiChooser(Product product) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('${product.emoji}  ${product.name}',
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            const Text('This item can be sold whole or per piece (tingi).',
-                style: TextStyle(color: AppTheme.mutedForeground, fontSize: 12)),
-            const SizedBox(height: 16),
-            ListTile(
-              tileColor: AppTheme.inputBackground,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              leading: const Icon(Icons.inventory_2_outlined, color: AppTheme.primary),
-              title: const Text('Whole Pack', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('₱${product.price.toStringAsFixed(2)}  •  Stock: ${product.stock} packs'),
-              enabled: product.stock > 0,
-              onTap: product.stock > 0
-                  ? () {
-                      Navigator.pop(context);
-                      _addToCart(product);
-                    }
-                  : null,
-            ),
-            const SizedBox(height: 8),
-            ListTile(
-              tileColor: AppTheme.inputBackground,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              leading: const Icon(Icons.view_module_outlined, color: AppTheme.primary),
-              title: const Text('Per Piece (Tingi)', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('₱${product.piecePrice.toStringAsFixed(2)} / piece  •  '
-                  '${product.openPackPieces} pcs already open'
-                  '${product.stock > 0 ? ' + can open more packs' : ''}'),
-              enabled: product.openPackPieces > 0 || product.stock > 0,
-              onTap: (product.openPackPieces > 0 || product.stock > 0)
-                  ? () {
-                      Navigator.pop(context);
-                      _addToCart(product, isPiece: true);
-                    }
-                  : null,
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
 
   void _addToCart(Product product, {bool isPiece = false}) {
     setState(() {
@@ -143,7 +84,7 @@ class _POSScreenState extends State<POSScreen> {
                 children: [
                   // Sticky header
                   Container(
-                    color: Colors.white,
+                    color: AppTheme.cardColor(context),
                     child: SafeArea(
                       bottom: false,
                       child: Column(children: [
@@ -204,7 +145,9 @@ class _POSScreenState extends State<POSScreen> {
                                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                                 ]),
                                 const SizedBox(height: 10),
-                                _ProductGrid(products: favorites, cart: _cartItems, onTap: _handleProductTap),
+                                _ProductGrid(products: favorites, cart: _cartItems,
+                                    onTap: _addToCart,
+                                    onTapPiece: (p) => _addToCart(p, isPiece: true)),
                                 const SizedBox(height: 20),
                               ],
                               Text(
@@ -212,7 +155,9 @@ class _POSScreenState extends State<POSScreen> {
                                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 10),
-                              _ProductGrid(products: filtered, cart: _cartItems, onTap: _handleProductTap),
+                              _ProductGrid(products: filtered, cart: _cartItems,
+                                  onTap: _addToCart,
+                                  onTapPiece: (p) => _addToCart(p, isPiece: true)),
                             ],
                           ),
                   ),
@@ -258,8 +203,8 @@ class _POSScreenState extends State<POSScreen> {
                         onTap: () {},
                         child: Container(
                           constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
-                          decoration: const BoxDecoration(color: Colors.white,
-                              borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+                          decoration: BoxDecoration(color: AppTheme.cardColor(context),
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             Padding(
                               padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
@@ -281,10 +226,10 @@ class _POSScreenState extends State<POSScreen> {
                                   final item = _cartItems[i];
                                   return Container(
                                     padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(color: AppTheme.inputBackground,
+                                    decoration: BoxDecoration(color: AppTheme.inputFill(context),
                                         borderRadius: BorderRadius.circular(12)),
                                     child: Row(children: [
-                                      Text(item.product.emoji, style: const TextStyle(fontSize: 28)),
+                                      ProductAvatar(imagePath: item.product.imagePath, emoji: item.product.emoji, category: item.product.category, size: 28, emojiFontSize: 24),
                                       const SizedBox(width: 12),
                                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                         Text(item.isPiece
@@ -355,7 +300,8 @@ class _ProductGrid extends StatelessWidget {
   final List<Product> products;
   final List<CartItem> cart;
   final void Function(Product) onTap;
-  const _ProductGrid({required this.products, required this.cart, required this.onTap});
+  final void Function(Product)? onTapPiece;
+  const _ProductGrid({required this.products, required this.cart, required this.onTap, this.onTapPiece});
 
   @override
   Widget build(BuildContext context) {
@@ -368,57 +314,86 @@ class _ProductGrid extends StatelessWidget {
       itemBuilder: (_, i) {
         final p = products[i];
         final inCart = cart.where((c) => c.product.id == p.id).fold(0, (s, c) => s + c.quantity);
-        final available = p.stock > 0 || (p.isTingi && p.openPackPieces > 0);
+        final packAvailable = p.stock > 0;
+        final pieceAvailable = p.isTingi && (p.openPackPieces > 0 || p.stock > 0);
+        final available = packAvailable || pieceAvailable;
+        // Default tap: add a whole pack if there's stock, otherwise (for
+        // tingi items with only loose pieces left) fall back to a piece —
+        // no popup needed for the common case anymore.
+        final defaultTap = packAvailable
+            ? () => onTap(p)
+            : (pieceAvailable ? () => onTapPiece?.call(p) : null);
         return GestureDetector(
-          onTap: available ? () => onTap(p) : null,
+          onTap: available ? defaultTap : null,
           child: Opacity(
             opacity: available ? 1.0 : 0.5,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                    blurRadius: 6, offset: const Offset(0, 2))]),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Center(child: Text(p.emoji, style: const TextStyle(fontSize: 36))),
-                const SizedBox(height: 8),
-                Row(children: [
-                  Expanded(child: Text(p.name,
-                      style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-                      maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  if (p.isTingi)
-                    Container(
-                      margin: const EdgeInsets.only(left: 4),
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(color: AppTheme.primary.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(5)),
-                      child: const Text('tingi',
-                          style: TextStyle(fontSize: 9, color: AppTheme.primaryDark,
-                              fontWeight: FontWeight.w600))),
+            child: Stack(children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: AppTheme.cardColor(context), borderRadius: BorderRadius.circular(16),
+                  boxShadow: AppTheme.cardShadow(context)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Center(child: ProductAvatar(imagePath: p.imagePath, emoji: p.emoji, category: p.category, size: 44, emojiFontSize: 36)),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(child: Text(p.name,
+                        style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    if (p.isTingi)
+                      Container(
+                        margin: const EdgeInsets.only(left: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(color: AppTheme.primary.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(5)),
+                        child: const Text('tingi',
+                            style: TextStyle(fontSize: 9, color: AppTheme.primaryDark,
+                                fontWeight: FontWeight.w600))),
+                  ]),
+                  Text('₱${p.price.toStringAsFixed(2)}',
+                      style: const TextStyle(color: AppTheme.primary,
+                          fontSize: 14, fontWeight: FontWeight.bold)),
+                  const Spacer(),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Text('Stock: ${p.stock}',
+                        style: TextStyle(
+                            color: p.stock <= p.lowStockThreshold
+                                ? Colors.orange
+                                : AppTheme.mutedForeground,
+                            fontSize: 11)),
+                    if (inCart > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: AppTheme.primary,
+                            borderRadius: BorderRadius.circular(8)),
+                        child: Text('$inCart', style: const TextStyle(
+                            color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)))
+                    else
+                      Icon(packAvailable ? Icons.add : Icons.block_rounded,
+                          size: 18, color: packAvailable ? AppTheme.primary : AppTheme.mutedForeground),
+                  ]),
                 ]),
-                Text('₱${p.price.toStringAsFixed(2)}',
-                    style: const TextStyle(color: AppTheme.primary,
-                        fontSize: 14, fontWeight: FontWeight.bold)),
-                const Spacer(),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('Stock: ${p.stock}',
-                      style: TextStyle(
-                          color: p.stock <= p.lowStockThreshold
-                              ? Colors.orange
-                              : AppTheme.mutedForeground,
-                          fontSize: 11)),
-                  if (inCart > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: AppTheme.primary,
-                          borderRadius: BorderRadius.circular(8)),
-                      child: Text('$inCart', style: const TextStyle(
-                          color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)))
-                  else
-                    Icon(p.stock > 0 ? Icons.add : Icons.block_rounded,
-                        size: 18, color: p.stock > 0 ? AppTheme.primary : AppTheme.mutedForeground),
-                ]),
-              ]),
-            ),
+              ),
+              // Quick "+pc" button — one tap adds a single piece, skipping
+              // the pack/piece picker entirely for the fast, common case.
+              if (p.isTingi && pieceAvailable)
+                Positioned(
+                  top: 6, right: 6,
+                  child: GestureDetector(
+                    onTap: () => onTapPiece?.call(p),
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryDark,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text('+pc',
+                          style: TextStyle(color: Colors.white, fontSize: 10,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ),
+            ]),
           ),
         );
       },
@@ -437,7 +412,7 @@ class _QtyBtn extends StatelessWidget {
     child: Container(
       width: 28, height: 28,
       decoration: BoxDecoration(
-          color: isPrimary ? AppTheme.primary : AppTheme.inputBackground,
+          color: isPrimary ? AppTheme.primary : AppTheme.inputFill(context),
           borderRadius: BorderRadius.circular(6)),
       child: Icon(icon, size: 16, color: isPrimary ? Colors.white : AppTheme.mutedForeground)));
 }

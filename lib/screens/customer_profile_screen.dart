@@ -110,6 +110,79 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     );
   }
 
+  void _showEditCustomerDialog(Customer c) {
+    final nameCtrl = TextEditingController(text: c.name);
+    final phoneCtrl = TextEditingController(text: c.phone ?? '');
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Edit Customer'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'Name')),
+          const SizedBox(height: 10),
+          TextField(controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Phone (optional)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              final name = nameCtrl.text.trim();
+              if (name.isEmpty) return;
+              Navigator.pop(context);
+              final updated = Customer(
+                id: c.id, name: name,
+                phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                totalUtang: c.totalUtang, status: c.status, dueDate: c.dueDate,
+                lastPurchase: c.lastPurchase, joinDate: c.joinDate, utangLimit: c.utangLimit,
+              );
+              await context.read<AppProvider>().updateCustomer(updated);
+              await _loadData();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Customer updated!'), backgroundColor: Colors.green));
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDeleteCustomer(Customer c) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Delete Customer'),
+        content: Text(c.totalUtang > 0
+            ? 'Delete "${c.name}"? They still have ₱${c.totalUtang.toStringAsFixed(2)} in utang. '
+              'Their records will be permanently removed.'
+            : 'Delete "${c.name}"? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await context.read<AppProvider>().deleteCustomer(c.id);
+              if (mounted) {
+                context.pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('"${c.name}" deleted'), backgroundColor: Colors.red));
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.destructive),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showPaymentDialog() {
     _paymentCtrl.clear();
     showDialog(
@@ -199,12 +272,26 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                     child: Column(
                       children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            icon: const Icon(Icons.arrow_back, color: Colors.white),
-                            onPressed: () => context.pop(),
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back, color: Colors.white),
+                              onPressed: () => context.pop(),
+                            ),
+                            Row(children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined, color: Colors.white),
+                                tooltip: 'Edit customer',
+                                onPressed: () => _showEditCustomerDialog(c),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, color: Colors.white),
+                                tooltip: 'Delete customer',
+                                onPressed: () => _confirmDeleteCustomer(c),
+                              ),
+                            ]),
+                          ],
                         ),
                         const CircleAvatar(
                           radius: 40,
@@ -470,9 +557,8 @@ class _Card extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: Colors.white, borderRadius: BorderRadius.circular(16),
-      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-          blurRadius: 8, offset: const Offset(0, 2))],
+      color: AppTheme.cardColor(context), borderRadius: BorderRadius.circular(16),
+      boxShadow: AppTheme.cardShadow(context),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),

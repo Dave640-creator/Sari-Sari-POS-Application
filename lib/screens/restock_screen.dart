@@ -94,9 +94,8 @@ class _RestockScreenState extends State<RestockScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                      color: Colors.white, borderRadius: BorderRadius.circular(16),
-                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                          blurRadius: 8, offset: const Offset(0, 2))]),
+                      color: AppTheme.cardColor(context), borderRadius: BorderRadius.circular(16),
+                      boxShadow: AppTheme.cardShadow(context)),
                   child: Row(children: [
                     Text(product.emoji, style: const TextStyle(fontSize: 36)),
                     const SizedBox(width: 14),
@@ -112,9 +111,8 @@ class _RestockScreenState extends State<RestockScreen> {
                 const SizedBox(height: 12),
                 Container(
                   width: double.infinity, padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                        blurRadius: 8, offset: const Offset(0, 2))]),
+                  decoration: BoxDecoration(color: AppTheme.cardColor(context), borderRadius: BorderRadius.circular(16),
+                    boxShadow: AppTheme.cardShadow(context)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Supplier (optional)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                     const SizedBox(height: 6),
@@ -151,7 +149,7 @@ class _RestockScreenState extends State<RestockScreen> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                              color: AppTheme.inputBackground, borderRadius: BorderRadius.circular(12)),
+                              color: AppTheme.inputFill(context), borderRadius: BorderRadius.circular(12)),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text('Total cost: ₱${totalCost.toStringAsFixed(2)}',
                                 style: const TextStyle(fontWeight: FontWeight.w600)),

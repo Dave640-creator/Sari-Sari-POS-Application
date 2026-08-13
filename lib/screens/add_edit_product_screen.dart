@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/models.dart';
 import '../providers/app_provider.dart';
+import '../utils/image_utils.dart';
+import '../widgets/product_avatar.dart';
 import '../theme.dart';
 
 class AddEditProductScreen extends StatefulWidget {
@@ -23,8 +26,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   final _piecePriceCtrl    = TextEditingController();
   String? _category;
   String _emoji = '📦';
+  String? _imagePath;
+  bool _imageChanged = false;
   bool _isFavorite = false;
   bool _isTingi = false;
+  bool _advancedExpanded = false;
   bool _saving = false;
   bool _loaded = false;
 
@@ -59,6 +65,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _isTingi = p.isTingi;
       _piecesPerPackCtrl.text = '${p.piecesPerPack}';
       _piecePriceCtrl.text = p.piecePrice > 0 ? p.piecePrice.toStringAsFixed(2) : '';
+      _imagePath = p.imagePath;
+      _advancedExpanded = p.costPrice > 0 || p.isTingi || p.imagePath != null ||
+          p.lowStockThreshold != 20 || p.isFavorite;
     }
     setState(() => _loaded = true);
   }
@@ -73,6 +82,48 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
   void _snack(String msg) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _pickImage() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => SafeArea(
+        child: Wrap(children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined, color: AppTheme.primary),
+            title: const Text('Take Photo'),
+            onTap: () => Navigator.pop(context, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined, color: AppTheme.primary),
+            title: const Text('Choose from Gallery'),
+            onTap: () => Navigator.pop(context, ImageSource.gallery),
+          ),
+          if (_imagePath != null)
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: AppTheme.destructive),
+              title: const Text('Remove Photo', style: TextStyle(color: AppTheme.destructive)),
+              onTap: () => Navigator.pop(context, null),
+            ),
+        ]),
+      ),
+    );
+    if (source == null) {
+      if (_imagePath != null) {
+        setState(() { _imagePath = null; _imageChanged = true; });
+      }
+      return;
+    }
+    try {
+      final savedPath = await ImageUtils.pickAndPersist(source);
+      if (savedPath != null) {
+        setState(() { _imagePath = savedPath; _imageChanged = true; });
+      }
+    } catch (e) {
+      _snack('Could not access camera/gallery: $e');
+    }
   }
 
   Future<void> _submit() async {
@@ -96,6 +147,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     setState(() => _saving = true);
     try {
       final provider = context.read<AppProvider>();
+      final previousImagePath = _isEdit
+          ? (provider.products.where((p) => p.id == widget.productId).isNotEmpty
+              ? provider.products.firstWhere((p) => p.id == widget.productId).imagePath
+              : null)
+          : null;
       final product = Product(
         id: widget.productId ?? 0,
         name: _nameCtrl.text.trim(),
@@ -109,11 +165,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         isTingi: _isTingi,
         piecesPerPack: _isTingi ? piecesPerPack : 1,
         piecePrice: _isTingi ? piecePrice : 0,
+        imagePath: _imagePath,
       );
       if (_isEdit) {
         await provider.updateProduct(product);
       } else {
         await provider.addProduct(product);
+      }
+      // Clean up the old photo file if it was replaced or removed.
+      if (_imageChanged && previousImagePath != null && previousImagePath != _imagePath) {
+        await ImageUtils.deleteIfExists(previousImagePath);
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -141,38 +202,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(children: [
-          // Emoji picker
-          _Card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Product Icon',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8, runSpacing: 8,
-              children: _emojis.map((e) => GestureDetector(
-                onTap: () => setState(() => _emoji = e),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  width: 48, height: 48,
-                  decoration: BoxDecoration(
-                    color: _emoji == e
-                        ? AppTheme.primary.withOpacity(0.12)
-                        : AppTheme.inputBackground,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                        color: _emoji == e ? AppTheme.primary : Colors.transparent, width: 2)),
-                  child: Center(child: Text(e, style: const TextStyle(fontSize: 24)))),
-              )).toList(),
-            ),
-            const SizedBox(height: 8),
-            Row(children: [
-              const Text('Selected: ',
-                  style: TextStyle(color: AppTheme.mutedForeground, fontSize: 13)),
-              Text(_emoji, style: const TextStyle(fontSize: 24)),
-            ]),
-          ])),
-          const SizedBox(height: 12),
-
-          // Form fields
+          // Essentials — the 4 fields someone restocking quickly between
+          // customers actually needs to fill in every time.
           _Card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _Lbl('Product Name *'),
             TextField(controller: _nameCtrl,
@@ -206,67 +237,161 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                     decoration: const InputDecoration(hintText: '0')),
               ])),
             ]),
-            const SizedBox(height: 14),
-            _Lbl('Low Stock Alert Threshold'),
-            TextField(controller: _threshCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    hintText: '20',
-                    helperText: 'Show warning when stock drops below this')),
-            const SizedBox(height: 14),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Mark as Favorite',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                Text('Shows in POS quick access',
-                    style: TextStyle(color: AppTheme.mutedForeground, fontSize: 12)),
-              ]),
-              Switch(value: _isFavorite,
-                  onChanged: (v) => setState(() => _isFavorite = v),
-                  activeColor: AppTheme.primary),
-            ]),
-            const SizedBox(height: 14),
-            _Lbl('Cost Price (₱)'),
-            TextField(controller: _costCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                    hintText: '0.00',
-                    helperText: 'What you paid — used to calculate profit margin')),
           ])),
           const SizedBox(height: 12),
 
-          // Tingi (per-piece) selling
-          _Card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Sell by Piece (Tingi)',
+          // Everything else — photo, icon, threshold, favorite, cost,
+          // tingi — collapsed by default so the common "just restock this"
+          // path isn't a long, undifferentiated scroll every time.
+          Material(
+            color: AppTheme.cardColor(context),
+            borderRadius: BorderRadius.circular(16),
+            child: Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                initiallyExpanded: _advancedExpanded,
+                onExpansionChanged: (v) => setState(() => _advancedExpanded = v),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                title: const Text('Photo, Cost & More Options',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                Text('Lets customers buy single sticks/sachets/pieces',
+                subtitle: const Text('Photo, icon, cost price, per-piece selling, favorite, low-stock alert',
                     style: TextStyle(color: AppTheme.mutedForeground, fontSize: 12)),
-              ]),
-              Switch(value: _isTingi,
-                  onChanged: (v) => setState(() => _isTingi = v),
-                  activeColor: AppTheme.primary),
-            ]),
-            if (_isTingi) ...[
-              const SizedBox(height: 14),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _Lbl('Pieces per Pack *'),
-                  TextField(controller: _piecesPerPackCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(hintText: 'e.g., 20')),
-                ])),
-                const SizedBox(width: 12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _Lbl('Price per Piece (₱) *'),
-                  TextField(controller: _piecePriceCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(hintText: '0.00')),
-                ])),
-              ]),
-            ],
-          ])),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: Column(children: [
+                      // Product photo
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Product Photo',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        const SizedBox(height: 2),
+                        const Text('Optional — falls back to the icon below if not set',
+                            style: TextStyle(color: AppTheme.mutedForeground, fontSize: 12)),
+                        const SizedBox(height: 12),
+                        GestureDetector(
+                          onTap: _pickImage,
+                          child: Container(
+                            width: 96, height: 96,
+                            decoration: BoxDecoration(
+                                color: AppTheme.inputBackground,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppTheme.border)),
+                            child: _imagePath != null
+                                ? ProductAvatar(imagePath: _imagePath, emoji: _emoji, category: _category, size: 96, emojiFontSize: 40)
+                                : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                    const Icon(Icons.add_a_photo_outlined,
+                                        color: AppTheme.mutedForeground, size: 28),
+                                    const SizedBox(height: 4),
+                                    Text('Add Photo',
+                                        style: TextStyle(color: AppTheme.mutedForeground, fontSize: 11)),
+                                  ]),
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1),
+                      const SizedBox(height: 16),
+
+                      // Emoji picker
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Product Icon',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8, runSpacing: 8,
+                          children: _emojis.map((e) => GestureDetector(
+                            onTap: () => setState(() => _emoji = e),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              width: 48, height: 48,
+                              decoration: BoxDecoration(
+                                color: _emoji == e
+                                    ? AppTheme.primary.withOpacity(0.12)
+                                    : AppTheme.inputBackground,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                    color: _emoji == e ? AppTheme.primary : Colors.transparent, width: 2)),
+                              child: Center(child: Text(e, style: const TextStyle(fontSize: 24)))),
+                          )).toList(),
+                        ),
+                      ]),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1),
+                      const SizedBox(height: 16),
+
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        _Lbl('Low Stock Alert Threshold'),
+                        TextField(controller: _threshCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                hintText: '20',
+                                helperText: 'Show warning when stock drops below this')),
+                      ]),
+                      const SizedBox(height: 14),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Mark as Favorite',
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                          Text('Shows in POS quick access',
+                              style: TextStyle(color: AppTheme.mutedForeground, fontSize: 12)),
+                        ])),
+                        Switch(value: _isFavorite,
+                            onChanged: (v) => setState(() => _isFavorite = v),
+                            activeColor: AppTheme.primary),
+                      ]),
+                      const SizedBox(height: 14),
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        _Lbl('Cost Price (₱)'),
+                        TextField(controller: _costCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(
+                                hintText: '0.00',
+                                helperText: 'What you paid — used to calculate profit margin')),
+                      ]),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1),
+                      const SizedBox(height: 16),
+
+                      // Tingi (per-piece) selling
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Sell by Piece (Tingi)',
+                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                            Text('Lets customers buy single sticks/sachets/pieces',
+                                style: TextStyle(color: AppTheme.mutedForeground, fontSize: 12)),
+                          ])),
+                          Switch(value: _isTingi,
+                              onChanged: (v) => setState(() => _isTingi = v),
+                              activeColor: AppTheme.primary),
+                        ]),
+                        if (_isTingi) ...[
+                          const SizedBox(height: 14),
+                          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              _Lbl('Pieces per Pack *'),
+                              TextField(controller: _piecesPerPackCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(hintText: 'e.g., 20')),
+                            ])),
+                            const SizedBox(width: 12),
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              _Lbl('Price per Piece (₱) *'),
+                              TextField(controller: _piecePriceCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  decoration: const InputDecoration(hintText: '0.00')),
+                            ])),
+                          ]),
+                        ],
+                      ]),
+                    ]),
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 20),
 
           ElevatedButton.icon(
@@ -291,9 +416,8 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity, padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-          blurRadius: 8, offset: const Offset(0, 2))]),
+    decoration: BoxDecoration(color: AppTheme.cardColor(context), borderRadius: BorderRadius.circular(16),
+      boxShadow: AppTheme.cardShadow(context)),
     child: child);
 }
 

@@ -29,7 +29,7 @@ class DatabaseHelper {
     final path = join(dbPath, filePath);
     return await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -37,15 +37,20 @@ class DatabaseHelper {
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      // Product: cost tracking + tingi (per-piece) selling
       await db.execute('ALTER TABLE products ADD COLUMN cost_price REAL NOT NULL DEFAULT 0');
       await db.execute('ALTER TABLE products ADD COLUMN is_tingi INTEGER NOT NULL DEFAULT 0');
       await db.execute('ALTER TABLE products ADD COLUMN pieces_per_pack INTEGER NOT NULL DEFAULT 1');
       await db.execute('ALTER TABLE products ADD COLUMN piece_price REAL NOT NULL DEFAULT 0');
       await db.execute('ALTER TABLE products ADD COLUMN open_pack_pieces INTEGER NOT NULL DEFAULT 0');
-      // Customer: utang limit
       await db.execute('ALTER TABLE customers ADD COLUMN utang_limit REAL NOT NULL DEFAULT 0');
       await _createV2Tables(db);
+    }
+    if (oldVersion < 3) {
+      await db.execute('ALTER TABLE products ADD COLUMN image_path TEXT');
+    }
+    final count = await db.rawQuery('SELECT COUNT(*) as cnt FROM products');
+    if ((count.first['cnt'] as int?) == 0) {
+      await _seedData(db);
     }
   }
 
@@ -123,7 +128,8 @@ class DatabaseHelper {
         is_tingi INTEGER NOT NULL DEFAULT 0,
         pieces_per_pack INTEGER NOT NULL DEFAULT 1,
         piece_price REAL NOT NULL DEFAULT 0,
-        open_pack_pieces INTEGER NOT NULL DEFAULT 0
+        open_pack_pieces INTEGER NOT NULL DEFAULT 0,
+        image_path TEXT
       )
     ''');
 
@@ -318,6 +324,15 @@ class DatabaseHelper {
         where: 'id = ?', whereArgs: [customer.id]);
   }
 
+  /// Deletes a customer along with their utang records and payment history,
+  /// so nothing orphaned is left behind in related tables.
+  Future<void> deleteCustomer(int id) async {
+    final db = await database;
+    await db.delete('utang_payments', where: 'customer_id = ?', whereArgs: [id]);
+    await db.delete('utang_records', where: 'customer_id = ?', whereArgs: [id]);
+    await db.delete('customers', where: 'id = ?', whereArgs: [id]);
+  }
+
   /// Records a (possibly partial) payment against a customer's utang balance
   /// and logs it in the utang_payments ledger so both sides can see history.
   Future<void> recordPayment(int customerId, double amount, {String? note}) async {
@@ -326,7 +341,7 @@ class DatabaseHelper {
     if (maps.isEmpty) return;
     final customer = Customer.fromMap(maps.first);
     final newTotal = (customer.totalUtang - amount).clamp(0, double.infinity);
-    final newStatus = newTotal <= 0 ? 'paid' : customer.status;
+    final newStatus = newTotal <= 0 ? 'paid' : 'pending';
     final now = DateTime.now();
     await db.update('customers', {
       'total_utang': newTotal,
@@ -369,7 +384,7 @@ class DatabaseHelper {
     final maps = await db.query('customers',
         where: 'id = ?', whereArgs: [record.customerId]);
     if (maps.isEmpty) {
-      return await db.insert('utang_records', record.toMap());
+      return 0;
     }
     final customer = Customer.fromMap(maps.first);
     final newTotal = customer.totalUtang + record.amount;
@@ -405,18 +420,20 @@ class DatabaseHelper {
 
   Future<int> insertTransaction(SaleTransaction tx, List<CartItem> cartItems) async {
     final db = await database;
-    final txId = await db.insert('transactions', tx.toMap());
-    for (final item in cartItems) {
-      await db.insert('transaction_items', {
-        'transaction_id': txId,
-        'product_id': item.product.id,
-        'product_name': item.isPiece ? '${item.product.name} (per piece)' : item.product.name,
-        'price': item.unitPrice,
-        'quantity': item.quantity,
-      });
-      await _deductStock(db, item);
-    }
-    return txId;
+    return await db.transaction<int>((txn) async {
+      final txId = await txn.insert('transactions', tx.toMap());
+      for (final item in cartItems) {
+        await txn.insert('transaction_items', {
+          'transaction_id': txId,
+          'product_id': item.product.id,
+          'product_name': item.isPiece ? '${item.product.name} (per piece)' : item.product.name,
+          'price': item.unitPrice,
+          'quantity': item.quantity,
+        });
+        await _deductStock(txn, item);
+      }
+      return txId;
+    });
   }
 
   /// Deducts stock for a cart item. Whole-pack sales deduct straight from
@@ -624,17 +641,96 @@ class DatabaseHelper {
     };
   }
 
+  /// Real day-over-day / week-over-week comparisons, replacing hardcoded
+  /// fake percentages that used to be shown regardless of actual sales.
+  Future<Map<String, dynamic>> getSalesInsights() async {
+    final db = await database;
+    final now = DateTime.now();
+
+    Future<double> totalForDate(DateTime d) async {
+      final rows = await db.rawQuery(
+          'SELECT COALESCE(SUM(total), 0) as total FROM transactions WHERE date = ?',
+          [_formatDate(d)]);
+      return (rows.first['total'] as num?)?.toDouble() ?? 0.0;
+    }
+
+    final today = await totalForDate(now);
+    final yesterday = await totalForDate(now.subtract(const Duration(days: 1)));
+
+    double thisWeek = 0, lastWeek = 0;
+    for (int i = 0; i < 7; i++) {
+      thisWeek += await totalForDate(now.subtract(Duration(days: i)));
+    }
+    for (int i = 7; i < 14; i++) {
+      lastWeek += await totalForDate(now.subtract(Duration(days: i)));
+    }
+
+    final avgRow = await db.rawQuery('SELECT AVG(total) as avg, COUNT(*) as cnt FROM transactions');
+    final avgTransaction = (avgRow.first['avg'] as num?)?.toDouble() ?? 0.0;
+    final txCount = (avgRow.first['cnt'] as int?) ?? 0;
+
+    double pctChange(double current, double previous) {
+      if (previous <= 0) return current > 0 ? 100 : 0;
+      return ((current - previous) / previous) * 100;
+    }
+
+    return {
+      'today': today,
+      'yesterday': yesterday,
+      'todayVsYesterdayPct': pctChange(today, yesterday),
+      'thisWeek': thisWeek,
+      'lastWeek': lastWeek,
+      'weekVsWeekPct': pctChange(thisWeek, lastWeek),
+      'avgTransaction': avgTransaction,
+      'transactionCount': txCount,
+    };
+  }
+
+  /// Dumps everything into plain maps so the app can write a real backup
+  /// file, instead of a "Backup initiated!" button that didn't do anything.
+  Future<Map<String, dynamic>> exportAllData() async {
+    final db = await database;
+    final products = await db.query('products');
+    final customers = await db.query('customers');
+    final transactions = await db.query('transactions');
+    final transactionItems = await db.query('transaction_items');
+    final utangRecords = await db.query('utang_records');
+    final utangPayments = await db.query('utang_payments');
+    final restocks = await db.query('restocks');
+    final eloadSales = await db.query('eload_sales');
+    final cashCounts = await db.query('cash_counts');
+
+    return {
+      'exported_at': DateTime.now().toIso8601String(),
+      'products': products,
+      'customers': customers,
+      'transactions': transactions,
+      'transaction_items': transactionItems,
+      'utang_records': utangRecords,
+      'utang_payments': utangPayments,
+      'restocks': restocks,
+      'eload_sales': eloadSales,
+      'cash_counts': cashCounts,
+    };
+  }
+
+
   Future<List<Map<String, dynamic>>> getWeeklySales() async {
-    // Return mock weekly data blended with real today's total
-    return [
-      {'day': 'Mon', 'sales': 1200.0},
-      {'day': 'Tue', 'sales': 1850.0},
-      {'day': 'Wed', 'sales': 1600.0},
-      {'day': 'Thu', 'sales': 2100.0},
-      {'day': 'Fri', 'sales': 2450.0},
-      {'day': 'Sat', 'sales': 3200.0},
-      {'day': 'Sun', 'sales': 2800.0},
-    ];
+    final db = await database;
+    const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    final now = DateTime.now();
+    final result = <Map<String, dynamic>>[];
+
+    for (int i = 6; i >= 0; i--) {
+      final day = now.subtract(Duration(days: i));
+      final dateLabel = _formatDate(day);
+      final rows = await db.rawQuery(
+          'SELECT COALESCE(SUM(total), 0) as total FROM transactions WHERE date = ?',
+          [dateLabel]);
+      final sales = (rows.first['total'] as num?)?.toDouble() ?? 0.0;
+      result.add({'day': dayLabels[day.weekday - 1], 'sales': sales});
+    }
+    return result;
   }
 
   String _formatDate(DateTime d) {

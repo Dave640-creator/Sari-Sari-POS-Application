@@ -37,6 +37,9 @@ class Product {
   final double piecePrice;
   // Loose pieces already broken out of an opened pack, ready to sell individually
   final int openPackPieces;
+  // Local file path to a photo of the product, if the owner added one.
+  // Null/empty means fall back to the emoji icon.
+  final String? imagePath;
 
   Product({
     this.id = 0,
@@ -52,6 +55,7 @@ class Product {
     this.piecesPerPack = 1,
     this.piecePrice = 0,
     this.openPackPieces = 0,
+    this.imagePath,
   });
 
   /// Selling price minus cost price. Null if no cost has been recorded yet.
@@ -72,6 +76,7 @@ class Product {
         piecesPerPack: m['pieces_per_pack'] as int? ?? 1,
         piecePrice: (m['piece_price'] as num?)?.toDouble() ?? 0,
         openPackPieces: m['open_pack_pieces'] as int? ?? 0,
+        imagePath: m['image_path'] as String?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -88,13 +93,14 @@ class Product {
         'pieces_per_pack': piecesPerPack,
         'piece_price': piecePrice,
         'open_pack_pieces': openPackPieces,
+        'image_path': imagePath,
       };
 
   Product copyWith({
     int? id, String? name, double? price, String? emoji,
     String? category, int? stock, int? lowStockThreshold, bool? isFavorite,
     double? costPrice, bool? isTingi, int? piecesPerPack, double? piecePrice,
-    int? openPackPieces,
+    int? openPackPieces, String? imagePath,
   }) => Product(
         id: id ?? this.id,
         name: name ?? this.name,
@@ -109,6 +115,7 @@ class Product {
         piecesPerPack: piecesPerPack ?? this.piecesPerPack,
         piecePrice: piecePrice ?? this.piecePrice,
         openPackPieces: openPackPieces ?? this.openPackPieces,
+        imagePath: imagePath ?? this.imagePath,
       );
 }
 

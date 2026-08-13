@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import '../providers/app_provider.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -25,8 +27,14 @@ class _SplashScreenState extends State<SplashScreen>
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
 
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) context.go('/login');
+    Future.delayed(const Duration(seconds: 2), () async {
+      if (!mounted) return;
+      // No fake account system here — a sari-sari store has one owner and
+      // one device. If they've set an Owner PIN in Settings, require it;
+      // otherwise open straight to the dashboard.
+      final hasPin = await context.read<AppProvider>().hasPin();
+      if (!mounted) return;
+      context.go(hasPin ? '/pin-lock' : '/dashboard');
     });
   }
 

@@ -14,21 +14,40 @@ class AnalyticsScreen extends StatefulWidget {
 }
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
-  bool _isDaily = true;
   List<Map<String, dynamic>> _chartData = [];
   List<ProductSalesSummary> _topProducts = [];
   List<ProductSalesSummary> _slowProducts = [];
+
+  Map<String, dynamic>? _insightsData;
 
   @override
   void initState() {
     super.initState();
     _loadChart();
     _loadProductReports();
+    _loadInsights();
+  }
+
+  Future<void> _loadInsights() async {
+    final data = await context.read<AppProvider>().getSalesInsights();
+    setState(() => _insightsData = data);
   }
 
   Future<void> _loadChart() async {
     final data = await context.read<AppProvider>().db.getWeeklySales();
     setState(() => _chartData = data);
+  }
+
+  /// Highest daily sales value with ~20% headroom, so bars never touch the
+  /// top of the chart and the scale reflects real numbers instead of a
+  /// fixed guess that could clip real sales or look mostly empty.
+  double _chartMaxY() {
+    if (_chartData.isEmpty) return 100;
+    final maxSales = _chartData
+        .map((d) => (d['sales'] as num?)?.toDouble() ?? 0.0)
+        .fold(0.0, (a, b) => a > b ? a : b);
+    if (maxSales <= 0) return 100;
+    return maxSales * 1.2;
   }
 
   Future<void> _loadProductReports() async {
@@ -41,11 +60,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     });
   }
 
-  final _insights = [
-    {'title': 'Today vs Yesterday',    'value': '+12.5%', 'desc': 'Sales increased by ₱280',      'positive': true},
-    {'title': 'This Week vs Last Week','value': '+18.2%', 'desc': 'Revenue up by ₱2,450',         'positive': true},
-    {'title': 'Average Transaction',   'value': '₱185.50','desc': '7.3% higher than last week',  'positive': true},
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +99,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           const Text('Total Revenue (This Week)',
                               style: TextStyle(color: Colors.white70, fontSize: 13)),
-                          const Text('₱15,200.00',
+                          Text('₱${(_insightsData?['thisWeek'] as double? ?? 0.0).toStringAsFixed(2)}',
                               style: TextStyle(color: Colors.white, fontSize: 30,
                                   fontWeight: FontWeight.bold)),
                           const SizedBox(height: 4),
@@ -95,7 +109,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             Text(
                               todaySales > 0
                                   ? "Today's sales: ₱${todaySales.toStringAsFixed(2)}"
-                                  : '+18.2% from last week',
+                                  : 'No sales recorded today',
                               style: const TextStyle(color: Colors.white70, fontSize: 13)),
                           ]),
                         ]),
@@ -108,23 +122,12 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  // Period toggle
-                  Row(children: [
-                    _PChip(label: 'Daily',  isActive: _isDaily,
-                        onTap: () => setState(() => _isDaily = true)),
-                    const SizedBox(width: 8),
-                    _PChip(label: 'Weekly', isActive: !_isDaily,
-                        onTap: () => setState(() => _isDaily = false)),
-                  ]),
-                  const SizedBox(height: 16),
-
                   // Bar chart
                   Container(
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: Colors.white,
+                    decoration: BoxDecoration(color: AppTheme.cardColor(context),
                         borderRadius: BorderRadius.circular(16),
-                        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                            blurRadius: 8, offset: const Offset(0, 2))]),
+                        boxShadow: AppTheme.cardShadow(context)),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       const Text('Sales Overview',
                           style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
@@ -135,7 +138,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             ? const Center(child: CircularProgressIndicator())
                             : BarChart(BarChartData(
                                 alignment: BarChartAlignment.spaceAround,
-                                maxY: 3800,
+                                // Scales to the real data instead of a fixed
+                                // ceiling that either clips real sales or
+                                // leaves the chart looking mostly empty.
+                                maxY: _chartMaxY(),
                                 barTouchData: BarTouchData(
                                   touchTooltipData: BarTouchTooltipData(
                                     getTooltipItem: (g, gi, rod, ri) => BarTooltipItem(
@@ -176,45 +182,79 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Key insights
+                  // Key insights — computed from real transaction data
                   const Text('Key Insights',
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 10),
-                  ..._insights.map((ins) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                              blurRadius: 6, offset: const Offset(0, 2))]),
-                      child: Row(children: [
-                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(ins['title'] as String,
-                              style: const TextStyle(
-                                  color: AppTheme.mutedForeground, fontSize: 13)),
-                          Text(ins['desc'] as String,
-                              style: const TextStyle(fontSize: 12, color: AppTheme.mutedForeground)),
-                        ])),
-                        Text(ins['value'] as String,
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold,
-                                color: (ins['positive'] as bool) ? Colors.green : Colors.red)),
-                        const SizedBox(width: 6),
-                        Icon(
-                          (ins['positive'] as bool) ? Icons.trending_up : Icons.trending_down,
-                          color: (ins['positive'] as bool) ? Colors.green : Colors.red),
-                      ]),
-                    ),
-                  )),
+                  if (_insightsData == null)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else ...(() {
+                    final data = _insightsData!;
+                    final todayVsYesterday = data['todayVsYesterdayPct'] as double;
+                    final weekVsWeek = data['weekVsWeekPct'] as double;
+                    final avgTx = data['avgTransaction'] as double;
+                    final txCount = data['transactionCount'] as int;
+
+                    final rows = [
+                      {
+                        'title': 'Today vs Yesterday',
+                        'value': '${todayVsYesterday >= 0 ? '+' : ''}${todayVsYesterday.toStringAsFixed(1)}%',
+                        'desc': 'Today: ₱${(data['today'] as double).toStringAsFixed(2)}  •  '
+                            'Yesterday: ₱${(data['yesterday'] as double).toStringAsFixed(2)}',
+                        'positive': todayVsYesterday >= 0,
+                      },
+                      {
+                        'title': 'This Week vs Last Week',
+                        'value': '${weekVsWeek >= 0 ? '+' : ''}${weekVsWeek.toStringAsFixed(1)}%',
+                        'desc': 'This week: ₱${(data['thisWeek'] as double).toStringAsFixed(2)}  •  '
+                            'Last week: ₱${(data['lastWeek'] as double).toStringAsFixed(2)}',
+                        'positive': weekVsWeek >= 0,
+                      },
+                      {
+                        'title': 'Average Transaction',
+                        'value': '₱${avgTx.toStringAsFixed(2)}',
+                        'desc': txCount > 0 ? 'Based on $txCount transactions' : 'No transactions yet',
+                        'positive': true,
+                      },
+                    ];
+
+                    return rows.map((ins) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(color: AppTheme.cardColor(context),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: AppTheme.cardShadow(context)),
+                        child: Row(children: [
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(ins['title'] as String,
+                                style: const TextStyle(
+                                    color: AppTheme.mutedForeground, fontSize: 13)),
+                            Text(ins['desc'] as String,
+                                style: const TextStyle(fontSize: 12, color: AppTheme.mutedForeground)),
+                          ])),
+                          Text(ins['value'] as String,
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold,
+                                  color: (ins['positive'] as bool) ? Colors.green : Colors.red)),
+                          const SizedBox(width: 6),
+                          Icon(
+                            (ins['positive'] as bool) ? Icons.trending_up : Icons.trending_down,
+                            color: (ins['positive'] as bool) ? Colors.green : Colors.red),
+                        ]),
+                      ),
+                    ));
+                  })(),
                   const SizedBox(height: 6),
 
                   // Top selling products
                   Container(
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: Colors.white,
+                    decoration: BoxDecoration(color: AppTheme.cardColor(context),
                         borderRadius: BorderRadius.circular(16),
-                        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                            blurRadius: 8, offset: const Offset(0, 2))]),
+                        boxShadow: AppTheme.cardShadow(context)),
                     child: Column(children: [
                       const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                         Text('Best-Selling Products',
@@ -261,10 +301,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   // Slow-moving products
                   Container(
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: Colors.white,
+                    decoration: BoxDecoration(color: AppTheme.cardColor(context),
                         borderRadius: BorderRadius.circular(16),
-                        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-                            blurRadius: 8, offset: const Offset(0, 2))]),
+                        boxShadow: AppTheme.cardShadow(context)),
                     child: Column(children: [
                       const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                         Text('Slow-Moving Products',
@@ -306,24 +345,4 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       },
     );
   }
-}
-
-class _PChip extends StatelessWidget {
-  final String label;
-  final bool isActive;
-  final VoidCallback onTap;
-  const _PChip({required this.label, required this.isActive, required this.onTap});
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-      decoration: BoxDecoration(
-        color: isActive ? AppTheme.primary : Colors.transparent,
-        border: Border.all(color: isActive ? AppTheme.primary : AppTheme.border),
-        borderRadius: BorderRadius.circular(20)),
-      child: Text(label, style: TextStyle(
-          color: isActive ? Colors.white : AppTheme.mutedForeground,
-          fontWeight: FontWeight.w500))));
 }

@@ -119,7 +119,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     borderRadius: BorderRadius.circular(12)),
                 child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   const Text('Change', style: TextStyle(color: AppTheme.mutedForeground)),
-                  Text('₱${_change.abs().toStringAsFixed(2)}',
+                  Text('₱${_change.toStringAsFixed(2)}',
                       style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold,
                           color: _change >= 0 ? Colors.green : Colors.red)),
                 ]),
@@ -269,9 +269,8 @@ class _SCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity, padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
-      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
-          blurRadius: 8, offset: const Offset(0, 2))]),
+    decoration: BoxDecoration(color: AppTheme.cardColor(context), borderRadius: BorderRadius.circular(16),
+      boxShadow: AppTheme.cardShadow(context)),
     child: child);
 }
 

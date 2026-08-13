@@ -1,4 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import '../database/database_helper.dart';
 import '../models/models.dart';
 
@@ -11,16 +14,24 @@ class AppProvider extends ChangeNotifier {
   List<SaleTransaction> _transactions = [];
   Map<String, dynamic> _dashboardStats = {};
   bool _loading = false;
+  bool _darkMode = false;
+  bool _notificationsEnabled = true;
 
   List<Product> get products => _products;
   List<Customer> get customers => _customers;
   List<SaleTransaction> get transactions => _transactions;
   Map<String, dynamic> get dashboardStats => _dashboardStats;
   bool get loading => _loading;
+  bool get darkMode => _darkMode;
+  bool get notificationsEnabled => _notificationsEnabled;
 
   Future<void> init() async {
     _loading = true;
     notifyListeners();
+    final darkModeSetting = await _db.getSetting('dark_mode');
+    final notifSetting = await _db.getSetting('notifications_enabled');
+    _darkMode = darkModeSetting == 'true';
+    _notificationsEnabled = notifSetting != 'false'; // default on
     await Future.wait([
       loadProducts(),
       loadCustomers(),
@@ -29,6 +40,18 @@ class AppProvider extends ChangeNotifier {
     ]);
     _loading = false;
     notifyListeners();
+  }
+
+  Future<void> setDarkMode(bool value) async {
+    _darkMode = value;
+    notifyListeners();
+    await _db.setSetting('dark_mode', value ? 'true' : 'false');
+  }
+
+  Future<void> setNotificationsEnabled(bool value) async {
+    _notificationsEnabled = value;
+    notifyListeners();
+    await _db.setSetting('notifications_enabled', value ? 'true' : 'false');
   }
 
   Future<void> loadProducts() async {
@@ -85,6 +108,12 @@ class AppProvider extends ChangeNotifier {
   Future<void> updateCustomer(Customer customer) async {
     await _db.updateCustomer(customer);
     await loadCustomers();
+  }
+
+  Future<void> deleteCustomer(int id) async {
+    await _db.deleteCustomer(id);
+    await loadCustomers();
+    await loadDashboardStats();
   }
 
   Future<void> recordPayment(int customerId, double amount, {String? note}) async {
@@ -152,6 +181,29 @@ class AppProvider extends ChangeNotifier {
 
   // ─── Owner PIN lock ──────────────────────────────────────────────────────
 
+  Future<String?> getSetting(String key) async => await _db.getSetting(key);
+  Future<void> setSetting(String key, String value) async => await _db.setSetting(key, value);
+
+  /// Writes a real JSON backup of everything (products, customers,
+  /// transactions, utang, restocks, etc.) to app storage and returns the
+  /// saved file path, or null on failure.
+  Future<String?> exportBackup() async {
+    try {
+      final data = await _db.exportAllData();
+      final docsDir = await getApplicationDocumentsDirectory();
+      final backupsDir = Directory('${docsDir.path}/backups');
+      if (!await backupsDir.exists()) {
+        await backupsDir.create(recursive: true);
+      }
+      final fileName = 'sari_sari_backup_${DateTime.now().millisecondsSinceEpoch}.json';
+      final file = File('${backupsDir.path}/$fileName');
+      await file.writeAsString(jsonEncode(data));
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static const _pinSettingKey = 'owner_pin';
 
   Future<bool> hasPin() async {
@@ -180,6 +232,10 @@ class AppProvider extends ChangeNotifier {
 
   Future<List<ProductSalesSummary>> getSlowProducts({int limit = 5}) async {
     return await _db.getSlowProducts(limit: limit);
+  }
+
+  Future<Map<String, dynamic>> getSalesInsights() async {
+    return await _db.getSalesInsights();
   }
 
   String _todayLabel() {

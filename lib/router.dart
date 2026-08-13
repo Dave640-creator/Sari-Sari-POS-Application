@@ -1,6 +1,6 @@
 import 'package:go_router/go_router.dart';
 import 'screens/splash_screen.dart';
-import 'screens/login_screen.dart';
+import 'screens/pin_lock_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/pos_screen.dart';
 import 'screens/checkout_screen.dart';
@@ -21,7 +21,7 @@ final GoRouter appRouter = GoRouter(
   initialLocation: '/',
   routes: [
     GoRoute(path: '/',          builder: (_, __) => const SplashScreen()),
-    GoRoute(path: '/login',     builder: (_, __) => const LoginScreen()),
+    GoRoute(path: '/pin-lock',  builder: (_, __) => const PinLockScreen()),
     GoRoute(path: '/dashboard', builder: (_, __) => const DashboardScreen()),
     GoRoute(path: '/pos',       builder: (_, __) => const POSScreen()),
     GoRoute(
